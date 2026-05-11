@@ -20,7 +20,18 @@ export async function fetchApi(endpoint: string, options: RequestOptions = {}) {
     ...options.headers,
   };
 
-  const url = endpoint.startsWith('http') ? endpoint : `${API_BASE_URL}${endpoint}`;
+  // Ensure endpoint has trailing slash to prevent Django APPEND_SLASH redirects.
+  // Without this, Django redirects /path -> /path/ and the redirect URL leaks
+  // the raw http:// backend URL, causing Mixed Content errors in production.
+  let normalizedEndpoint = endpoint;
+  if (!endpoint.startsWith('http')) {
+    // Split off query string, add trailing slash to path, reassemble
+    const [path, query] = endpoint.split('?');
+    const slashedPath = path.endsWith('/') ? path : `${path}/`;
+    normalizedEndpoint = query ? `${slashedPath}?${query}` : slashedPath;
+  }
+
+  const url = normalizedEndpoint.startsWith('http') ? normalizedEndpoint : `${API_BASE_URL}${normalizedEndpoint}`;
 
   try {
     const response = await fetch(url, {
